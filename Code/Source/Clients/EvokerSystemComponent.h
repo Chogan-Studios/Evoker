@@ -11,8 +11,9 @@
 #include <AzCore/std/smart_ptr/unique_ptr.h>
 #include <Evoker/EvokerBus.h>
 
-// Forward declare or include our new service
+// Forward declare our services and systems
 namespace Evoker { class ProceduralService; }
+namespace Evoker::Internal { class SlotTable; class SpawnExecutor; class ExpiryHeap; }
 
 namespace Evoker
 {
@@ -55,6 +56,11 @@ namespace Evoker
     private:
         // The core procedural generation registry and instance manager
         AZStd::unique_ptr<ProceduralService> m_proceduralService;
+        
+        // The core data structures
+        AZStd::unique_ptr<Internal::SlotTable> m_slotTable;
+        AZStd::unique_ptr<Internal::SpawnExecutor> m_spawnExecutor;
+        AZStd::unique_ptr<Internal::ExpiryHeap> m_expiryHeap;
     };
 
 } // namespace Evoker

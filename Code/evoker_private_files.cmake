@@ -15,4 +15,8 @@ set(FILES
     Source/Clients/SlotTable.cpp
     Source/Clients/ExpiryHeap.h
     Source/Clients/ExpiryHeap.cpp
+    Source/Clients/SpawnExecutor.h
+    Source/Clients/SpawnExecutor.cpp
+    Source/Clients/Providers/ScatterProvider.h
+    Source/Clients/Providers/ScatterProvider.cpp
 )

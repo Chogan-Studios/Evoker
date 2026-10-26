@@ -31,11 +31,7 @@ namespace Evoker
          */
         virtual void Generate(const ProviderContext& ctx, AZStd::vector<AZ::Transform>& out) = 0;
 
-        /**
-         * Registers config fields with SerializeContext (Editor UI, Save/Load)
-         * and BehaviorContext (Lua).
-         */
-        virtual void Reflect(AZ::ReflectContext* ctx) = 0;
+        // Reflection removed from the interface because O3DE uses static reflection
 
         // Seed Management
         virtual AZ::u64 GetSeed() const = 0;
