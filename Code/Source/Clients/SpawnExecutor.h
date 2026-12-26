@@ -1,7 +1,8 @@
 /*
- * Copyright (c) 2026 Chogan Studios. All rights reserved.
- * Licensed under the Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
- * See LICENSE file in the project root for full license information.
+ * Copyright (c) 2026 Chogan Studios
+ * See the LICENSE file in the project root for full license terms.
+ *
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #pragma once
@@ -20,7 +21,7 @@ namespace Evoker::Internal
         ~SpawnExecutor() = default;
 
         // Add a slot to the queue to be spawned
-        void QueueSpawn(AZ::u32 slotIndex);
+        void QueueSpawn(SlotIndex slotIndex);
 
         // Process the queue. Called from the SystemComponent's OnTick.
         void ProcessQueue();
@@ -32,14 +33,14 @@ namespace Evoker::Internal
         SlotTable& m_slotTable;
         
         // Queue of slot indices waiting to be spawned
-        AZStd::queue<AZ::u32> m_spawnQueue;
+        AZStd::queue<SlotIndex> m_spawnQueue;
 
         // Keep tickets alive until the spawn completes
         AZStd::vector<AzFramework::EntitySpawnTicket> m_activeTickets;
 
         // Internal handler for the async spawn callback
         void OnSpawnComplete(
-            AZ::u32 slotIndex, 
+            SlotIndex slotIndex, 
             AZ::u32 generation, 
             AzFramework::SpawnableConstEntityContainerView result,
             AzFramework::EntitySpawnTicket ticket);

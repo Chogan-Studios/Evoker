@@ -1,7 +1,8 @@
 /*
- * Copyright (c) 2026 Chogan Studios. All rights reserved.
- * Licensed under the Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
- * See LICENSE file in the project root for full license information.
+ * Copyright (c) 2026 Chogan Studios
+ * See the LICENSE file in the project root for full license terms.
+ *
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #include "SpawnExecutor.h"
@@ -20,7 +21,7 @@ namespace Evoker::Internal
     {
     }
 
-    void SpawnExecutor::QueueSpawn(AZ::u32 slotIndex)
+    void SpawnExecutor::QueueSpawn(SlotIndex slotIndex)
     {
         m_spawnQueue.push(slotIndex);
     }
@@ -36,7 +37,7 @@ namespace Evoker::Internal
 
         while (!m_spawnQueue.empty() && elapsedUs < MaxSpawnBudgetUs)
         {
-            AZ::u32 slotIndex = m_spawnQueue.front();
+            SlotIndex slotIndex = m_spawnQueue.front();
             m_spawnQueue.pop();
 
             AZ::u32 generation = m_slotTable.m_generations[slotIndex];
@@ -78,7 +79,7 @@ namespace Evoker::Internal
     }
 
     void SpawnExecutor::OnSpawnComplete(
-        AZ::u32 slotIndex, 
+        SlotIndex slotIndex, 
         AZ::u32 generation, 
         AzFramework::SpawnableConstEntityContainerView result,
         AzFramework::EntitySpawnTicket ticket)
@@ -111,7 +112,7 @@ namespace Evoker::Internal
     void SpawnExecutor::Clear()
     {
         // Empty the pending queue
-        AZStd::queue<AZ::u32> empty;
+        AZStd::queue<SlotIndex> empty;
         AZStd::swap(m_spawnQueue, empty);
 
         // Clear tickets (cancels pending async tasks)

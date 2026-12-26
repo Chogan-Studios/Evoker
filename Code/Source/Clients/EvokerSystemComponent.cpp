@@ -1,7 +1,8 @@
 /*
- * Copyright (c) 2026 Chogan Studios. All rights reserved.
- * Licensed under the Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
- * See LICENSE file in the project root for full license information.
+ * Copyright (c) 2026 Chogan Studios
+ * See the LICENSE file in the project root for full license terms.
+ *
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #include "EvokerSystemComponent.h"
@@ -137,13 +138,13 @@ namespace Evoker
         // --- Process Expiry Heap ---
         if (m_expiryHeap && m_slotTable)
         {
-            AZStd::vector<AZ::u32> despawnQueue;
+            AZStd::vector<SlotIndex> despawnQueue;
             
             AZ::u64 nowUs = AZStd::GetTimeNowMicroSecond();
             
             m_expiryHeap->PopExpired(nowUs, *m_slotTable, despawnQueue);
 
-            for (AZ::u32 slotIndex : despawnQueue)
+            for (SlotIndex slotIndex : despawnQueue)
             {
                 // TODO: Destroy the actual O3DE entity via SpawnableEntitiesInterface here
                 

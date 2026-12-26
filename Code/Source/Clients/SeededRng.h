@@ -1,7 +1,8 @@
 /*
- * Copyright (c) 2026 Chogan Studios. All rights reserved.
- * Licensed under the Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
- * See LICENSE file in the project root for full license information.
+ * Copyright (c) 2026 Chogan Studios
+ * See the LICENSE file in the project root for full license terms.
+ *
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #pragma once
@@ -23,8 +24,8 @@ namespace Evoker
         void Reseed(AZ::u64 seed);
 
         AZ::u32 NextU32();
-        AZ::u32 NextU32(AZ::u32 lo, AZ::u32 hi);
-        float NextFloat();
+        AZ::u32 NextU32(AZ::u32 lo, AZ::u32 hi); // Inclusive range [lo, hi]
+        float NextFloat();                       // Half-open range [0, 1)
         float NextFloat(float lo, float hi);
         AZ::Vector3 NextPointIn(const AZ::Aabb& bounds);
 
@@ -67,12 +68,18 @@ namespace Evoker
     inline AZ::u32 SeededRng::NextU32(AZ::u32 lo, AZ::u32 hi)
     {
         const AZ::u32 range = (hi - lo) + 1u;
+        if (range == 0u)
+        {
+            // [0, UINT32_MAX] wraps to zero: every value is in range
+            return NextU32();
+        }
         return lo + (NextU32() % range);
     }
 
     inline float SeededRng::NextFloat()
     {
-        return static_cast<float>(NextU32()) * (1.0f / 4294967296.0f);
+        // A float holds 24 significant bits. Using all 32 could round up to exactly 1.0
+        return static_cast<float>(NextU32() >> 8) * (1.0f / 16777216.0f);
     }
 
     inline float SeededRng::NextFloat(float lo, float hi)
@@ -84,9 +91,11 @@ namespace Evoker
     {
         const AZ::Vector3 mn = bounds.GetMin();
         const AZ::Vector3 mx = bounds.GetMax();
-        return AZ::Vector3(
-            NextFloat(mn.GetX(), mx.GetX()),
-            NextFloat(mn.GetY(), mx.GetY()),
-            NextFloat(mn.GetZ(), mx.GetZ()));
+        // Separate statements: the order of function arguments is unspecified in C++,
+        // so drawing inside the constructor call could swap axes between compilers
+        const float x = NextFloat(mn.GetX(), mx.GetX());
+        const float y = NextFloat(mn.GetY(), mx.GetY());
+        const float z = NextFloat(mn.GetZ(), mx.GetZ());
+        return AZ::Vector3(x, y, z);
     }
 }

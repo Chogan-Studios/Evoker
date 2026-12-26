@@ -17,6 +17,15 @@ if(NOT PAL_TRAIT_EVOKER_SUPPORTED)
     return()
 endif()
 
+# Size of Evoker::SlotHandle, the runtime reference to a spawned object
+#   32: 23-bit index, 9-bit generation (8.4 million slots, the default)
+#   64: 54-bit index, 10-bit generation (no practical slot limit)
+set(EVOKER_SLOT_HANDLE_BITS 32 CACHE STRING "Size of Evoker slot handles in bits: 32 or 64")
+set_property(CACHE EVOKER_SLOT_HANDLE_BITS PROPERTY STRINGS 32 64)
+if(NOT EVOKER_SLOT_HANDLE_BITS MATCHES "^(32|64)$")
+    message(FATAL_ERROR "EVOKER_SLOT_HANDLE_BITS must be 32 or 64, not '${EVOKER_SLOT_HANDLE_BITS}'")
+endif()
+
 # The ${gem_name}.API target declares the common interface that users of this gem should depend on in their targets
 ly_add_target(
     NAME ${gem_name}.API INTERFACE
@@ -27,6 +36,9 @@ ly_add_target(
     INCLUDE_DIRECTORIES
         INTERFACE
             Include
+    COMPILE_DEFINITIONS
+        INTERFACE
+            EVOKER_SLOT_HANDLE_BITS=${EVOKER_SLOT_HANDLE_BITS}
     BUILD_DEPENDENCIES
         INTERFACE
            AZ::AzCore
@@ -46,6 +58,9 @@ ly_add_target(
         PRIVATE
             Include
             Source
+    COMPILE_DEFINITIONS
+        PUBLIC
+            EVOKER_SLOT_HANDLE_BITS=${EVOKER_SLOT_HANDLE_BITS}
     BUILD_DEPENDENCIES
         PUBLIC
             AZ::AzCore
@@ -112,6 +127,9 @@ if(PAL_TRAIT_BUILD_HOST_TOOLS)
         INCLUDE_DIRECTORIES
             INTERFACE
                 Include
+        COMPILE_DEFINITIONS
+            INTERFACE
+                EVOKER_SLOT_HANDLE_BITS=${EVOKER_SLOT_HANDLE_BITS}
         BUILD_DEPENDENCIES
             INTERFACE
                 AZ::AzToolsFramework

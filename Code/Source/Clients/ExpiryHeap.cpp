@@ -1,19 +1,20 @@
 /*
- * Copyright (c) 2026 Chogan Studios. All rights reserved.
- * Licensed under the Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
- * See LICENSE file in the project root for full license information.
+ * Copyright (c) 2026 Chogan Studios
+ * See the LICENSE file in the project root for full license terms.
+ *
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #include "ExpiryHeap.h"
 
 namespace Evoker::Internal
 {
-    void ExpiryHeap::Push(AZ::u64 expiryTime, AZ::u32 slotIndex, AZ::u32 generation)
+    void ExpiryHeap::Push(AZ::u64 expiryTime, SlotIndex slotIndex, AZ::u32 generation)
     {
         m_heap.push({ expiryTime, slotIndex, generation });
     }
 
-    void ExpiryHeap::PopExpired(AZ::u64 currentTime, const SlotTable& slotTable, AZStd::vector<AZ::u32>& outDespawnQueue)
+    void ExpiryHeap::PopExpired(AZ::u64 currentTime, const SlotTable& slotTable, AZStd::vector<SlotIndex>& outDespawnQueue)
     {
         while (!m_heap.empty() && m_heap.top().expiryTime <= currentTime)
         {

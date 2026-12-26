@@ -1,7 +1,8 @@
 /*
- * Copyright (c) 2026 Chogan Studios. All rights reserved.
- * Licensed under the Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
- * See LICENSE file in the project root for full license information.
+ * Copyright (c) 2026 Chogan Studios
+ * See the LICENSE file in the project root for full license terms.
+ *
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #pragma once
@@ -9,6 +10,8 @@
 #include <AzCore/Math/Transform.h>
 #include <AzCore/std/containers/vector.h>
 #include <AzCore/Asset/AssetCommon.h>
+#include <AzCore/Component/EntityId.h>
+#include <Evoker/SlotHandle.h>
 
 namespace Evoker::Internal
 {
@@ -27,8 +30,8 @@ namespace Evoker::Internal
         // Hot Data
         AZStd::vector<AZ::u32>    m_states;
         AZStd::vector<AZ::u64>    m_expiryTimes; // Changed from AZ::TimeMs to AZ::u64
-        AZStd::vector<AZ::u32>    m_activeSlots;
-        AZStd::vector<AZ::u32>    m_activeListIndices;
+        AZStd::vector<SlotIndex>  m_activeSlots;
+        AZStd::vector<SlotIndex>  m_activeListIndices;
 
         // Warm Data
         AZStd::vector<AZ::Transform>     m_transforms;
@@ -39,11 +42,34 @@ namespace Evoker::Internal
         AZStd::vector<AZ::u32>           m_providerIds;
 
         // Cold Data
-        AZStd::vector<AZ::u32> m_generations;
-        AZStd::vector<AZ::u32> m_freeSlots;
+        AZStd::vector<SlotHandle::GenerationType> m_generations; // DeadGeneration = never reused
+        AZStd::vector<SlotIndex> m_freeSlots;
+        SlotIndex m_deadSlotCount = 0;
 
-        AZ::u32 AllocateSlot(AZ::u32 providerId);
-        void ReleaseSlot(AZ::u32 slotIndex);
+        // Marks a slot that is not in m_activeSlots
+        static constexpr SlotIndex InvalidIndex = static_cast<SlotIndex>(~SlotIndex{ 0 });
+
+        // Returns a slot with every field except its generation reset to defaults,
+        // or InvalidIndex if the table already holds the most slots a handle can address
+        SlotIndex AllocateSlot(AZ::u32 providerId);
+
+        // Returns false, changing nothing, if the slot is out of range or not allocated.
+        // A slot that reaches SlotHandle::DeadGeneration is dead and does not return to the free list.
+        bool ReleaseSlot(SlotIndex slotIndex);
+
+        [[nodiscard]] bool IsAllocated(SlotIndex slotIndex) const;
+
+        // Handle for the slot's current occupant, or an invalid handle if the slot is not allocated
+        [[nodiscard]] SlotHandle GetHandle(SlotIndex slotIndex) const;
+
+        // True only while the occupant the handle was made for still owns the slot
+        [[nodiscard]] bool IsAlive(SlotHandle handle) const;
+
+        // Releases the slot only if the handle is still alive
+        bool ReleaseSlot(SlotHandle handle);
+
+        // Releases every slot. Generations are kept so that references taken
+        // before the clear stay stale instead of matching a new occupant.
         void Clear();
     };
 }
