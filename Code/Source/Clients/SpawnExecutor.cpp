@@ -6,116 +6,134 @@
  */
 
 #include "SpawnExecutor.h"
-#include <AzCore/Console/ILogger.h>
-#include <AzCore/std/time.h>
-#include <AzCore/Asset/AssetManager.h>
-#include <AzFramework/Spawnable/Spawnable.h>
+
+#include <AzCore/Debug/Trace.h>
 
 namespace Evoker::Internal
 {
-    // Maximum time in microseconds we can spend spawning per tick
-    static constexpr AZ::u64 MaxSpawnBudgetUs = 500;
-
-    SpawnExecutor::SpawnExecutor(SlotTable& slotTable)
+    SpawnExecutor::SpawnExecutor(
+        SlotTable& slotTable,
+        AZStd::unique_ptr<ISpawnBackend> backend,
+        FinishedCallback onFinished,
+        EntityLostCallback onEntityLost)
         : m_slotTable(slotTable)
+        , m_backend(AZStd::move(backend))
+        , m_onFinished(AZStd::move(onFinished))
     {
+        m_backend->SetEntityLostCallback(AZStd::move(onEntityLost));
     }
 
-    void SpawnExecutor::QueueSpawn(SlotIndex slotIndex)
+    bool SpawnExecutor::QueueSpawn(SlotHandle handle)
     {
-        m_spawnQueue.push(slotIndex);
+        if (!m_slotTable.IsAlive(handle))
+        {
+            return false;
+        }
+
+        AZ::u32& state = m_slotTable.m_states[handle.GetIndex()];
+        if (state & (SlotState::SpawnQueued | SlotState::Active | SlotState::AssetError))
+        {
+            return false;
+        }
+
+        state |= SlotState::SpawnQueued;
+        m_waitingForAsset[m_slotTable.m_presetAssetIds[handle.GetIndex()]].push_back(handle);
+        return true;
+    }
+
+    void SpawnExecutor::Despawn(SlotHandle handle)
+    {
+        // Queued entries are skipped later, because their handle will no longer be alive
+        m_backend->Despawn(handle);
     }
 
     void SpawnExecutor::ProcessQueue()
     {
-        if (m_spawnQueue.empty()) return;
-
-        const AZ::u64 startTimeUs = AZStd::GetTimeNowMicroSecond();
-        AZ::u64 elapsedUs = 0;
-
-        auto spawnInterface = AzFramework::SpawnableEntitiesInterface::Get();
-
-        while (!m_spawnQueue.empty() && elapsedUs < MaxSpawnBudgetUs)
+        for (auto it = m_waitingForAsset.begin(); it != m_waitingForAsset.end();)
         {
-            SlotIndex slotIndex = m_spawnQueue.front();
-            m_spawnQueue.pop();
-
-            AZ::u32 generation = m_slotTable.m_generations[slotIndex];
-            AZ::Data::AssetId assetId = m_slotTable.m_presetAssetIds[slotIndex];
-
-            if (!assetId.IsValid())
+            const SpawnAssetState assetState = m_backend->RequestAsset(it->first);
+            if (assetState == SpawnAssetState::Loading)
             {
-                m_slotTable.m_states[slotIndex] |= SlotState::AssetError;
+                ++it;
                 continue;
             }
 
-            auto spawnableAsset = AZ::Data::AssetManager::Instance().GetAsset<AzFramework::Spawnable>(
-                assetId, AZ::Data::AssetLoadBehavior::QueueLoad);
-                
-            if (!spawnableAsset)
+            AZ_Warning(
+                "Evoker", assetState != SpawnAssetState::Failed, "Could not load spawnable %s for %zu object(s).",
+                it->first.ToString<AZStd::string>().c_str(), it->second.size());
+
+            for (SlotHandle handle : it->second)
             {
-                m_slotTable.m_states[slotIndex] |= SlotState::AssetError;
-                continue;
-            }
-
-            // Create the ticket
-            AzFramework::EntitySpawnTicket ticket(spawnableAsset);
-            m_activeTickets.push_back(ticket);
-
-            AzFramework::SpawnAllEntitiesOptionalArgs optionalArgs;
-            optionalArgs.m_priority = AzFramework::SpawnablePriority_Default;
-            
-            // Fixed: Callback requires both the TicketId and the ContainerView
-            optionalArgs.m_completionCallback = 
-                [this, slotIndex, generation, ticket]([[maybe_unused]] AzFramework::EntitySpawnTicket::Id ticketId, AzFramework::SpawnableConstEntityContainerView result)
+                if (assetState == SpawnAssetState::Ready)
                 {
-                    OnSpawnComplete(slotIndex, generation, result, ticket);
-                };
+                    m_ready.push(handle);
+                }
+                else
+                {
+                    Fail(handle);
+                }
+            }
+            it = m_waitingForAsset.erase(it);
+        }
 
-            spawnInterface->SpawnAllEntities(ticket, optionalArgs);
+        for (size_t spawned = 0; spawned < MaxSpawnsPerTick && !m_ready.empty();)
+        {
+            const SlotHandle handle = m_ready.front();
+            m_ready.pop();
 
-            elapsedUs = AZStd::GetTimeNowMicroSecond() - startTimeUs;
+            // Released while waiting. Its slot may already belong to another object.
+            if (!m_slotTable.IsAlive(handle))
+            {
+                continue;
+            }
+
+            const SlotIndex index = handle.GetIndex();
+            m_backend->Spawn(
+                handle, m_slotTable.m_presetAssetIds[index], m_slotTable.m_transforms[index],
+                [this, handle](AZ::EntityId entityId)
+                {
+                    OnSpawnComplete(handle, entityId);
+                });
+            ++spawned;
         }
     }
 
-    void SpawnExecutor::OnSpawnComplete(
-        SlotIndex slotIndex, 
-        AZ::u32 generation, 
-        AzFramework::SpawnableConstEntityContainerView result,
-        AzFramework::EntitySpawnTicket ticket)
+    void SpawnExecutor::OnSpawnComplete(SlotHandle handle, AZ::EntityId entityId)
     {
-        // 1. ABA Check: Was the slot recycled while we were waiting for the async spawn?
-        if (m_slotTable.m_generations[slotIndex] != generation)
+        // Released while the spawn was in flight. Despawn has already dropped the entities.
+        if (!m_slotTable.IsAlive(handle))
         {
-            // Slot was recycled. We must immediately destroy the entities we just spawned.
-            if (!result.empty())
-            {
-                AzFramework::DespawnAllEntitiesOptionalArgs despawnArgs;
-                AzFramework::SpawnableEntitiesInterface::Get()->DespawnAllEntities(ticket, despawnArgs);
-            }
             return;
         }
 
-        // 2. Error Check: Did the spawn fail (e.g., missing asset)?
-        if (result.empty())
+        if (!entityId.IsValid())
         {
-            m_slotTable.m_states[slotIndex] |= SlotState::AssetError;
+            Fail(handle);
             return;
         }
 
-        // 3. Success: Bind the primary entity to the slot
-        AZ::EntityId rootEntityId = result[0]->GetId();
-        m_slotTable.m_boundEntities[slotIndex] = rootEntityId;
-        m_slotTable.m_states[slotIndex] |= SlotState::Active;
+        AZ::u32& state = m_slotTable.m_states[handle.GetIndex()];
+        state &= ~SlotState::SpawnQueued;
+        state |= SlotState::Active;
+        m_slotTable.m_boundEntities[handle.GetIndex()] = entityId;
+        m_onFinished(handle);
+    }
+
+    void SpawnExecutor::Fail(SlotHandle handle)
+    {
+        if (m_slotTable.IsAlive(handle))
+        {
+            AZ::u32& state = m_slotTable.m_states[handle.GetIndex()];
+            state &= ~SlotState::SpawnQueued;
+            state |= SlotState::AssetError;
+            m_onFinished(handle);
+        }
     }
 
     void SpawnExecutor::Clear()
     {
-        // Empty the pending queue
-        AZStd::queue<SlotIndex> empty;
-        AZStd::swap(m_spawnQueue, empty);
-
-        // Clear tickets (cancels pending async tasks)
-        m_activeTickets.clear();
+        m_waitingForAsset.clear();
+        m_ready = AZStd::queue<SlotHandle>();
+        m_backend->DespawnAll();
     }
 }

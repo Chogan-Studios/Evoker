@@ -9,6 +9,7 @@
 
 #include <AzCore/std/containers/vector.h>
 #include <AzCore/std/containers/queue.h>
+#include <AzCore/std/limits.h>
 #include "SlotTable.h"
 
 namespace Evoker::Internal
@@ -29,7 +30,12 @@ namespace Evoker::Internal
     {
     public:
         void Push(AZ::u64 expiryTime, SlotIndex slotIndex, AZ::u32 generation);
-        void PopExpired(AZ::u64 currentTime, const SlotTable& slotTable, AZStd::vector<SlotIndex>& outDespawnQueue);
+        // Adds at most maxCount expired slots to outDespawnQueue, oldest first. The rest stay for a later call.
+        void PopExpired(
+            AZ::u64 currentTime,
+            const SlotTable& slotTable,
+            AZStd::vector<SlotIndex>& outDespawnQueue,
+            size_t maxCount = AZStd::numeric_limits<size_t>::max());
         void Clear();
 
     private:

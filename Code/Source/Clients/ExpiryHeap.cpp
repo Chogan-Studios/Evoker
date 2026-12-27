@@ -14,9 +14,11 @@ namespace Evoker::Internal
         m_heap.push({ expiryTime, slotIndex, generation });
     }
 
-    void ExpiryHeap::PopExpired(AZ::u64 currentTime, const SlotTable& slotTable, AZStd::vector<SlotIndex>& outDespawnQueue)
+    void ExpiryHeap::PopExpired(
+        AZ::u64 currentTime, const SlotTable& slotTable, AZStd::vector<SlotIndex>& outDespawnQueue, size_t maxCount)
     {
-        while (!m_heap.empty() && m_heap.top().expiryTime <= currentTime)
+        size_t count = 0;
+        while (count < maxCount && !m_heap.empty() && m_heap.top().expiryTime <= currentTime)
         {
             ExpiryEntry entry = m_heap.top();
             m_heap.pop();
@@ -26,6 +28,7 @@ namespace Evoker::Internal
             if (entry.expiryTime != slotTable.m_expiryTimes[entry.slotIndex]) continue;
 
             outDespawnQueue.push_back(entry.slotIndex);
+            ++count;
         }
     }
 

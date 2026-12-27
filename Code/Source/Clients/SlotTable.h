@@ -21,7 +21,8 @@ namespace Evoker::Internal
         Active    = 1 << 0,
         Timed     = 1 << 1,
         PickedUp  = 1 << 2,
-        AssetError = 1 << 3
+        AssetError = 1 << 3,
+        SpawnQueued = 1 << 4
     };
 
     class SlotTable
@@ -29,7 +30,7 @@ namespace Evoker::Internal
     public:
         // Hot Data
         AZStd::vector<AZ::u32>    m_states;
-        AZStd::vector<AZ::u64>    m_expiryTimes; // Changed from AZ::TimeMs to AZ::u64
+        AZStd::vector<AZ::u64>    m_expiryTimes; // Microseconds: absolute once Timed is set, the lifetime before that
         AZStd::vector<SlotIndex>  m_activeSlots;
         AZStd::vector<SlotIndex>  m_activeListIndices;
 

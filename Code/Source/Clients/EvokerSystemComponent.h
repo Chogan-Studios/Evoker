@@ -10,11 +10,11 @@
 #include <AzCore/Component/Component.h>
 #include <AzCore/Component/TickBus.h>
 #include <AzCore/std/smart_ptr/unique_ptr.h>
+#include <AzFramework/Spawnable/RootSpawnableInterface.h>
 #include <Evoker/EvokerBus.h>
 
 // Forward declare our services and systems
-namespace Evoker { class ProceduralService; }
-namespace Evoker::Internal { class SlotTable; class SpawnExecutor; class ExpiryHeap; }
+namespace Evoker { class ProceduralService; class SpawnService; }
 
 namespace Evoker
 {
@@ -22,6 +22,7 @@ namespace Evoker
         : public AZ::Component
         , protected EvokerRequestBus::Handler
         , public AZ::TickBus::Handler
+        , protected AzFramework::RootSpawnableNotificationBus::Handler
     {
     public:
         AZ_COMPONENT_DECL(EvokerSystemComponent);
@@ -54,14 +55,23 @@ namespace Evoker
         void OnTick(float deltaTime, AZ::ScriptTimePoint time) override;
         ////////////////////////////////////////////////////////////////////////
 
+        ////////////////////////////////////////////////////////////////////////
+        // RootSpawnableNotificationBus interface implementation (level changes)
+        void OnRootSpawnableAssigned(AZ::Data::Asset<AzFramework::Spawnable> rootSpawnable, uint32_t generation) override;
+        void OnRootSpawnableReleased(uint32_t generation) override;
+        ////////////////////////////////////////////////////////////////////////
+
+        // Despawns everything and unloads its assets
+        void ClearSpawnedObjects();
+
     private:
+        uint32_t m_levelGeneration = 0;
+
         // The core procedural generation registry and instance manager
         AZStd::unique_ptr<ProceduralService> m_proceduralService;
-        
-        // The core data structures
-        AZStd::unique_ptr<Internal::SlotTable> m_slotTable;
-        AZStd::unique_ptr<Internal::SpawnExecutor> m_spawnExecutor;
-        AZStd::unique_ptr<Internal::ExpiryHeap> m_expiryHeap;
+
+        // Owns every spawned object
+        AZStd::unique_ptr<SpawnService> m_spawnService;
     };
 
 } // namespace Evoker

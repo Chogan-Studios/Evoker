@@ -10,4 +10,5 @@ set(FILES
     Include/Evoker/ProviderContext.h
     Include/Evoker/IEvokerProvider.h
     Include/Evoker/IProceduralService.h
+    Include/Evoker/ISpawnService.h
 )

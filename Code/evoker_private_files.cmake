@@ -18,6 +18,11 @@ set(FILES
     Source/Clients/ExpiryHeap.cpp
     Source/Clients/SpawnExecutor.h
     Source/Clients/SpawnExecutor.cpp
+    Source/Clients/SpawnBackend.h
+    Source/Clients/SpawnableBackend.h
+    Source/Clients/SpawnableBackend.cpp
+    Source/Clients/SpawnService.h
+    Source/Clients/SpawnService.cpp
     Source/Clients/Providers/ScatterProvider.h
     Source/Clients/Providers/ScatterProvider.cpp
 )

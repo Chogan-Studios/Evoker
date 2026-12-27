@@ -2,6 +2,7 @@
 #pragma once
 
 #include <AzToolsFramework/API/ToolsApplicationAPI.h>
+#include <AzToolsFramework/Entity/EditorEntityContextBus.h>
 
 #include <Clients/EvokerSystemComponent.h>
 
@@ -11,6 +12,7 @@ namespace Evoker
     class EvokerEditorSystemComponent
         : public EvokerSystemComponent
         , protected AzToolsFramework::EditorEvents::Bus::Handler
+        , protected AzToolsFramework::EditorEntityContextNotificationBus::Handler
     {
         using BaseSystemComponent = EvokerSystemComponent;
     public:
@@ -30,5 +32,9 @@ namespace Evoker
         // AZ::Component
         void Activate() override;
         void Deactivate() override;
+
+        // EditorEntityContextNotificationBus. Game mode must not leave objects behind or inherit any.
+        void OnStartPlayInEditorBegin() override;
+        void OnStopPlayInEditorBegin() override;
     };
 } // namespace Evoker

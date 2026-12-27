@@ -48,12 +48,24 @@ namespace Evoker
     {
         EvokerSystemComponent::Activate();
         AzToolsFramework::EditorEvents::Bus::Handler::BusConnect();
+        AzToolsFramework::EditorEntityContextNotificationBus::Handler::BusConnect();
     }
 
     void EvokerEditorSystemComponent::Deactivate()
     {
+        AzToolsFramework::EditorEntityContextNotificationBus::Handler::BusDisconnect();
         AzToolsFramework::EditorEvents::Bus::Handler::BusDisconnect();
         EvokerSystemComponent::Deactivate();
+    }
+
+    void EvokerEditorSystemComponent::OnStartPlayInEditorBegin()
+    {
+        ClearSpawnedObjects();
+    }
+
+    void EvokerEditorSystemComponent::OnStopPlayInEditorBegin()
+    {
+        ClearSpawnedObjects();
     }
 
 } // namespace Evoker

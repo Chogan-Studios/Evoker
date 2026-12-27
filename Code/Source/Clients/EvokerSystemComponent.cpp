@@ -10,14 +10,13 @@
 #include <Evoker/EvokerTypeIds.h>
 #include <Evoker/IProceduralService.h>
 #include "ProceduralService.h"
-#include "SlotTable.h"
-#include "SpawnExecutor.h"
-#include "ExpiryHeap.h"
+#include "SpawnableBackend.h"
+#include "SpawnService.h"
 #include "Providers/ScatterProvider.h"
 
 #include <AzCore/Serialization/SerializeContext.h>
 #include <AzCore/Interface/Interface.h>
-#include <AzCore/std/time.h>
+#include <AzCore/Math/MathUtils.h>
 
 namespace Evoker
 {
@@ -49,8 +48,10 @@ namespace Evoker
     {
     }
 
-    void EvokerSystemComponent::GetDependentServices([[maybe_unused]] AZ::ComponentDescriptor::DependencyArrayType& dependent)
+    void EvokerSystemComponent::GetDependentServices(AZ::ComponentDescriptor::DependencyArrayType& dependent)
     {
+        // Deactivate before the engine's spawner, so despawning still works during shutdown
+        dependent.push_back(AZ_CRC_CE("SpawnableSystemService"));
     }
 
     EvokerSystemComponent::EvokerSystemComponent()
@@ -75,15 +76,9 @@ namespace Evoker
 
     void EvokerSystemComponent::Activate()
     {
-        EvokerRequestBus::Handler::BusConnect();
-        AZ::TickBus::Handler::BusConnect();
+        m_spawnService = AZStd::make_unique<SpawnService>(AZStd::make_unique<Internal::SpawnableBackend>());
+        AZ::Interface<ISpawnService>::Register(m_spawnService.get());
 
-        // --- Initialize Core Systems ---
-        m_slotTable = AZStd::make_unique<Internal::SlotTable>();
-        m_spawnExecutor = AZStd::make_unique<Internal::SpawnExecutor>(*m_slotTable);
-        m_expiryHeap = AZStd::make_unique<Internal::ExpiryHeap>();
-
-        // --- Initialize and Register Procedural Service ---
         m_proceduralService = AZStd::make_unique<ProceduralService>();
         AZ::Interface<IProceduralService>::Register(m_proceduralService.get());
 
@@ -91,67 +86,60 @@ namespace Evoker
         m_proceduralService->RegisterProviderFactory(
             AZ_CRC_CE("Evoker::Scatter"),
             []() { return AZStd::make_unique<ScatterProvider>(); });
+
+        EvokerRequestBus::Handler::BusConnect();
+        AZ::TickBus::Handler::BusConnect();
+        AzFramework::RootSpawnableNotificationBus::Handler::BusConnect();
     }
 
     void EvokerSystemComponent::Deactivate()
     {
-        // --- Unregister and Destroy Procedural Service ---
-        AZ::Interface<IProceduralService>::Unregister(m_proceduralService.get());
-        
+        AzFramework::RootSpawnableNotificationBus::Handler::BusDisconnect();
+        AZ::TickBus::Handler::BusDisconnect();
+        EvokerRequestBus::Handler::BusDisconnect();
+
         if (m_proceduralService)
         {
+            AZ::Interface<IProceduralService>::Unregister(m_proceduralService.get());
             m_proceduralService->Shutdown();
             m_proceduralService.reset();
         }
 
-        // --- Destroy Core Systems ---
-        if (m_spawnExecutor)
+        if (m_spawnService)
         {
-            m_spawnExecutor->Clear();
-            m_spawnExecutor.reset();
+            AZ::Interface<ISpawnService>::Unregister(m_spawnService.get());
+            m_spawnService.reset(); // Despawns everything
         }
-
-        if (m_expiryHeap)
-        {
-            m_expiryHeap->Clear();
-            m_expiryHeap.reset();
-        }
-
-        if (m_slotTable)
-        {
-            m_slotTable->Clear();
-            m_slotTable.reset();
-        }
-
-        AZ::TickBus::Handler::BusDisconnect();
-        EvokerRequestBus::Handler::BusDisconnect();
     }
 
-    void EvokerSystemComponent::OnTick([[maybe_unused]] float deltaTime, [[maybe_unused]] AZ::ScriptTimePoint time)
+    void EvokerSystemComponent::OnRootSpawnableAssigned(
+        [[maybe_unused]] AZ::Data::Asset<AzFramework::Spawnable> rootSpawnable, uint32_t generation)
     {
-        // --- Process Spawn Queue ---
-        if (m_spawnExecutor)
-        {
-            m_spawnExecutor->ProcessQueue();
-        }
+        // Sent before the new level's entities spawn, so nothing of theirs is lost
+        m_levelGeneration = generation;
+        ClearSpawnedObjects();
+    }
 
-        // --- Process Expiry Heap ---
-        if (m_expiryHeap && m_slotTable)
+    void EvokerSystemComponent::OnRootSpawnableReleased(uint32_t generation)
+    {
+        // Sent late: a new level may already be running, and its objects must survive
+        if (generation >= m_levelGeneration)
         {
-            AZStd::vector<SlotIndex> despawnQueue;
-            
-            AZ::u64 nowUs = AZStd::GetTimeNowMicroSecond();
-            
-            m_expiryHeap->PopExpired(nowUs, *m_slotTable, despawnQueue);
-
-            for (SlotIndex slotIndex : despawnQueue)
-            {
-                // TODO: Destroy the actual O3DE entity via SpawnableEntitiesInterface here
-                
-                // Release the slot back to the pool
-                m_slotTable->ReleaseSlot(slotIndex);
-            }
+            ClearSpawnedObjects();
         }
+    }
+
+    void EvokerSystemComponent::ClearSpawnedObjects()
+    {
+        if (m_spawnService)
+        {
+            m_spawnService->Clear();
+        }
+    }
+
+    void EvokerSystemComponent::OnTick(float deltaTime, [[maybe_unused]] AZ::ScriptTimePoint time)
+    {
+        m_spawnService->Tick(static_cast<AZ::u64>(AZ::GetMax(0.0, static_cast<double>(deltaTime) * 1000000.0)));
     }
 
 } // namespace Evoker
